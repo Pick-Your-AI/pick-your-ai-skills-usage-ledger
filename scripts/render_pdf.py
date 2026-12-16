@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import safety  # noqa: E402
 
 BRAND = {"accent": "#1E3A8A", "ink": "#0F172A", "soft": "#EEF2FF", "muted": "#64748B", "border": "#E2E8F0", "zebra": "#F8FAFC",
-         "name": "CompleteTech", "eyebrow": "COMPLETETECH LLC", "contact": "complete.tech · Timothy.Gregg@complete.tech"}
+         "name": "CompleteTech", "eyebrow": "COMPLETETECH LLC", "contact": "complete.tech · contact@example.com"}
 
 
 # --------------------------------------------------------------------------- Markdown -> blocks
