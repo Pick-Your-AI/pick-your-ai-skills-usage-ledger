@@ -1,22 +1,29 @@
 {
+ "config_sha256": "300b5450ece5975a6c6b35a7550fd3e8921fad5cd5d31a727fdd69af2f4db4e1",
  "evidence": {
   "config_sha256": "300b5450ece5975a6c6b35a7550fd3e8921fad5cd5d31a727fdd69af2f4db4e1",
   "inputs": {
-   "description": "Compile, de-duplicate, price and attribute local AI coding-agent usage into a ledger with a branded dashboard (CompleteTech LLC skill).",
+   "description": "Compile, de-duplicate, price and attribute local AI coding-agent usage into a ledger for Pick Your AI.",
    "icon_sha256": "17b54bfc8b73bcbb28158adc96350425fcaab496db8b14d3f5541556f1aef6f0",
    "language": "Python",
    "license": "MIT",
    "override_sha256": "f7bf75f5c2fa58c1d450e0ea33d380695dbd2aff89d5c5354c3a31d42ecd2b72",
    "owner": "Pick-Your-AI",
    "repo": "pick-your-ai-skills-usage-ledger",
-   "topics": [],
+   "topics": [
+    "agent-skills",
+    "claude-skill",
+    "codex-skill",
+    "llm",
+    "pick-your-ai",
+    "python",
+    "usage-tracking"
+   ],
    "type": "fork",
    "visibility": "public"
   },
   "missing": [
-   "generation:docs/images/banner.png",
-   "record:docs/images/card.svg",
-   "staged:docs/images/banner.png"
+   "record:docs/images/card.svg"
   ],
   "outputs": {
    "README.md": {
@@ -35,6 +42,27 @@
   "pending_jobs": false,
   "scope": "recorded-outputs",
   "version": 1
+ },
+ "fingerprint": "4133840b90b40bd1ebcffcf15570ada9c26f910f7b612a1b3ce73d872486bb6a",
+ "inputs": {
+  "description": "Compile, de-duplicate, price and attribute local AI coding-agent usage into a ledger for Pick Your AI.",
+  "icon_sha256": "17b54bfc8b73bcbb28158adc96350425fcaab496db8b14d3f5541556f1aef6f0",
+  "language": "Python",
+  "license": "MIT",
+  "override_sha256": "f7bf75f5c2fa58c1d450e0ea33d380695dbd2aff89d5c5354c3a31d42ecd2b72",
+  "owner": "Pick-Your-AI",
+  "repo": "pick-your-ai-skills-usage-ledger",
+  "topics": [
+   "agent-skills",
+   "claude-skill",
+   "codex-skill",
+   "llm",
+   "pick-your-ai",
+   "python",
+   "usage-tracking"
+  ],
+  "type": "fork",
+  "visibility": "public"
  },
  "outputs": {
   "banner.png": {
@@ -74,7 +102,7 @@
      "text": "SQLite"
     }
    ],
-   "fingerprint": "5c2b5cc147ab0ed20f26823b2205d5a4d5ca1be1dba61406da40d0e5c8c992c1",
+   "fingerprint": "4133840b90b40bd1ebcffcf15570ada9c26f910f7b612a1b3ce73d872486bb6a",
    "icon_source": "repo",
    "px": [
     2560,
@@ -82,21 +110,16 @@
    ],
    "repository_id": 1481715418,
    "scale": 2,
-   "sha256": "86ca1c85e7a0b7c16614e5bedc8dab8fe65cdc48e31118c90f6c0fde466056aa",
-   "staged_description": {
-    "live_description_sha256": "2f84c4cac271b7afa8c19b7d1938d595a2ce58f108a6934cd9bef67820aafb0e",
-    "sha256": "d61c4daa62bc5c24dd9a2010243519159b5cbbd71e85a07c30ea856245a699ac",
-    "text": "Compile, de-duplicate, price and attribute local AI coding-agent usage into a ledger for Pick Your AI."
-   }
+   "sha256": "86ca1c85e7a0b7c16614e5bedc8dab8fe65cdc48e31118c90f6c0fde466056aa"
   }
  },
  "provenance": {
-  "fingerprint": "05b0c2f535b3e1a08c223255564acad3fa13c6fefbeee264f1db37e00c6284a2",
+  "fingerprint": "4133840b90b40bd1ebcffcf15570ada9c26f910f7b612a1b3ce73d872486bb6a",
   "first_run_at": "2026-12-18T02:07:51Z",
-  "last_changed_at": "2026-12-18T02:07:51Z",
-  "last_run_at": "2026-12-18T02:07:51Z",
+  "last_changed_at": "2026-12-18T20:26:28Z",
+  "last_run_at": "2026-12-18T20:26:28Z",
   "publisher": "CompleteTech LLC",
-  "run_count": 1,
+  "run_count": 2,
   "skill": "github-showcase-skill",
   "skill_url": "https://github.com/CompleteTech-Skills/github-showcase-skill",
   "skill_version": "1.0.0",
