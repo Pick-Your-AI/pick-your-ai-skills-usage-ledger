@@ -1,30 +1,17 @@
-# CompleteTech LLC Skills: branding and handoffs
+# Pick Your AI Skills: branding and handoffs
 
-[Start here](ONBOARDING.md) · [Asset rights](BRAND_ASSETS.md) · [Specialist instructions](SKILL.md)
+[Start here](ONBOARDING.md) · [Asset rights](BRAND_ASSETS.md) · [Specialist instructions](SKILL.md) · [Pick Your AI Brand Kit](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit)
 
 ## Resolve identity before rendering
 
-An approved engagement brand takes precedence over a starter example. Preserve the operator's explicit settings; ask about unresolved identity instead of silently applying company branding. The ledger remains neutral by default. CompleteTech examples identify this library, not permission to represent another business.
+This repository (`Pick-Your-AI/pick-your-ai-skills-usage-ledger`) is Pick Your AI's fork of upstream [`CompleteTech-Skills/ai-usage-ledger-skill`](https://github.com/CompleteTech-Skills/ai-usage-ledger-skill) (MIT). The ledger remains neutral by default unless the operator explicitly selects an identity.
 
-Use the existing local `assets/logo.png` for authorized CompleteTech output. Do not synthesize replacement marks, fetch remote artwork, redistribute fonts, or transfer private seals/signatures to public repositories. The MIT code license does not replace the asset policy.
+For **Pick Your AI** repository surfaces and reports, follow [`Pick-Your-AI/pick-your-ai-brand-kit`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit) (Decisions `0001`–`0005`): write **Pick Your AI** (never `"PickYour.AI"`, `"PickYourAI"`, or `"PYA"`), use the kit's design tokens (`--color-*`) and self-hosted fonts (Space Grotesk, DM Sans, IBM Plex Mono), copy logo files byte-for-byte from `pick-your-ai-brand-kit/logo/`, and never apply upstream CompleteTech branding or footers to Pick Your AI outputs.
 
-## Starter palette
-
-These established library colors are a reference, not new runtime defaults:
-
-| Token | Value |
-|---|---|
-| Accent | `#1E3A8A` |
-| Ink | `#0F172A` |
-| Soft accent | `#EEF2FF` |
-| Muted text | `#64748B` |
-| Border | `#E2E8F0` |
-| Alternating row | `#F8FAFC` |
-
-Keep specialist layouts: invoices, envelopes, certificates, proposals and dashboards have different constraints. Use existing renderer options, generator configuration or the ledger's explicit branding preset, as documented in this skill's README and `--help`. This document does not introduce a universal brand-import flag.
+Upstream `assets/logo.png`, `assets/logo-dark.png`, and `examples/report_config.completetech.json` are retained solely for upstream package-contract and fixture parity; the MIT code license does not grant rights to either Pick Your AI's or CompleteTech LLC's reserved brand marks. See [BRAND_ASSETS.md](BRAND_ASSETS.md).
 
 ## Handoff to the next skill
 
-Carry verified facts and their sources, artifact path/version, approved identity and local logo path, palette overrides, confidentiality, intended audience, approval owner/status, blockers and next specialist. Preserve these in the orchestrator's existing `project_state`; do not replace its workflow schema with an incompatible parallel state format.
+Carry verified facts and their sources, artifact path/version, approved identity, palette overrides, confidentiality, intended audience, approval owner/status, blockers and next specialist.
 
 Missing approval stays unknown or draft. Rendering, anonymization, a clean package check or a reused brand does not authorize sending, publication, billing, signing, attendance claims or launch. Review the actual output for clipping, contrast, placeholders and factual accuracy before approved use.

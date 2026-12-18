@@ -1,0 +1,8 @@
+# Content overrides for Pick-Your-AI/pick-your-ai-skills-usage-ledger (colours and fonts come from references/brand.yaml).
+for: Pick-Your-AI/pick-your-ai-skills-usage-ledger
+type: agent-skills
+variant: C
+subtitle: "Append-only AI coding-agent usage ledger and priced reports"
+chips:
+  key: ["Claude + Codex"]
+  attrs: ["Python", "SQLite"]
