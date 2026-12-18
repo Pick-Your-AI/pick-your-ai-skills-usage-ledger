@@ -16,17 +16,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: ledger
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: muse-mesh/mu
           ref: e537b757c112557f5256b3397523a6772d768697
           path: mu
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: Existing Python store and MCP contracts
@@ -43,10 +43,10 @@ jobs:
           git apply --check ../ledger/integrations/muse-mesh/mu.patch.txt
           git apply ../ledger/integrations/muse-mesh/mu.patch.txt
           git diff --check
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: mu/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Native dependencies, TypeScript and build
@@ -62,7 +62,7 @@ jobs:
           MU_LEDGER_EVIDENCE: ${{ runner.temp }}/muse-e2e.json
           PYTHON: python
         run: pnpm test:usage-ledger
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: muse-e2e-python-${{ matrix.python }}
           path: ${{ runner.temp }}/muse-e2e.json
