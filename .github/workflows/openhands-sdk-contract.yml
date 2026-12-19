@@ -2,6 +2,8 @@ name: OpenHands installed SDK contract
 
 on:
   push:
+    branches: [main, 'release/**']
+    tags: ['**']
   pull_request:
 
 permissions:

@@ -2,6 +2,8 @@ name: OpenHands usage contracts
 
 on:
   push:
+    branches: [main, 'release/**']
+    tags: ['**']
   pull_request:
 
 permissions:

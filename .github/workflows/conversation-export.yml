@@ -1,6 +1,8 @@
 name: Conversation export
 on:
   push:
+    branches: [main, 'release/**']
+    tags: ['**']
   pull_request:
 permissions:
   contents: read

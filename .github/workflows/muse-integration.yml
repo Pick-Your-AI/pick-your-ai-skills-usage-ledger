@@ -2,6 +2,8 @@ name: Muse native usage and MCP
 
 on:
   push:
+    branches: [main, 'release/**']
+    tags: ['**']
   pull_request:
 
 permissions:
