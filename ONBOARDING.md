@@ -1,21 +1,21 @@
-# Start here: ai-usage-ledger
+# Start here: ai-usage-ledger (Pick Your AI)
 
-<p align="center"><img src="assets/logo.png" alt="CompleteTech LLC logo" width="260"></p>
+<p align="center"><img src="docs/images/banner.png" alt="pick-your-ai-skills-usage-ledger by Pick Your AI" width="100%"></p>
 
-**CompleteTech LLC Skills** — Usage evidence and cost attribution.
+**Pick Your AI** — Local AI coding-agent usage evidence and cost attribution. *(Fork of upstream [CompleteTech-Skills/ai-usage-ledger-skill](https://github.com/CompleteTech-Skills/ai-usage-ledger-skill), MIT.)*
 
-[Overview](README.md) · [Agent instructions](SKILL.md) · [Branding and handoffs](BRANDING.md) · [Contributing](CONTRIBUTING.md)
+[Overview](README.md) · [Agent instructions](SKILL.md) · [Branding and handoffs](BRANDING.md) · [Contributing](CONTRIBUTING.md) · [Pick Your AI Brand Kit](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit)
 
 ## 1. Choose the right skill
 
-Use the ledger for recorded AI usage, attribution, list-price estimates and evidence packages. Its activation/install-directory key is **`ai-usage-ledger`**; the repository is `ai-usage-ledger-skill`. Install the whole skill directory, not only SKILL.md. Each agent product has its own discovery directory; use that product's documented installation mechanism.
+Use the ledger for recorded AI usage, attribution, list-price estimates and evidence packages. Its activation/install-directory key stays **`ai-usage-ledger`**; this Pick Your AI fork lives at `Pick-Your-AI/pick-your-ai-skills-usage-ledger` (upstream `CompleteTech-Skills/ai-usage-ledger-skill`). Install the whole skill directory, not only `SKILL.md`. Each agent product has its own discovery directory; use that product's documented installation mechanism.
 
 ## 2. Prepare a full checkout
 
 Python 3.12 is the shared CI baseline. The core ledger, fixture workflow and package checks use the standard library; installing optional PDF/DOCX libraries is not necessary for the first demonstration.
 
 ```bash
-git clone https://github.com/CompleteTech-Skills/ai-usage-ledger-skill.git ai-usage-ledger
+git clone https://github.com/Pick-Your-AI/pick-your-ai-skills-usage-ledger.git ai-usage-ledger
 cd ai-usage-ledger
 python3 -m venv .venv
 . .venv/bin/activate
@@ -43,7 +43,7 @@ The [full-conversation export](references/conversation-export.md) is a separate 
 
 ## Branding and downstream use
 
-Keep neutral branding unless an approved identity is selected. Use the existing `--brand-preset completetech` onboarding option or [CompleteTech report configuration](examples/report_config.completetech.json) for authorized company output. Optional PDF/DOCX generation uses [requirements.txt](requirements.txt). Do not synthesize logos, fetch fonts or redistribute private assets.
+Keep neutral branding unless an approved identity is selected. For Pick Your AI reports or repository surfaces, follow [`Pick-Your-AI/pick-your-ai-brand-kit`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit). Upstream CompleteTech report presets (`--brand-preset completetech`, `examples/report_config.completetech.json`) remain solely for upstream fixture parity and never apply to Pick Your AI outputs. Optional PDF/DOCX generation uses [requirements.txt](requirements.txt). Do not synthesize logos, fetch fonts or redistribute private assets.
 
 Follow [BRANDING.md](BRANDING.md) when handing artifacts to another skill. Preserve observed evidence, estimates, exclusions, price snapshot, confidence, artifact version, brand choices and approval status. A ledger estimate is not an invoice or authority to bill.
 
