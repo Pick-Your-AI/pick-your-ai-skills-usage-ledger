@@ -2,6 +2,8 @@ name: Goose usage integration
 
 on:
   push:
+    branches: [main, 'release/**']
+    tags: ['**']
   pull_request:
 
 permissions:

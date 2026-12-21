@@ -6,6 +6,8 @@ on:
       - 'tests/test*mini_swe*.py'
       - '.github/workflows/mini-swe-integration.yml'
   push:
+    branches: [main, 'release/**']
+    tags: ['**']
     paths:
       - 'scripts/**'
       - 'tests/test*mini_swe*.py'

@@ -1,6 +1,8 @@
 name: Plandex native producer contract
 on:
   push:
+    branches: [main, 'release/**']
+    tags: ['**']
   pull_request:
 permissions:
   contents: read
