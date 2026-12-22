@@ -1,5 +1,7 @@
 # Contributing to CompleteTech LLC Skills
 
+Every pull request into `main` needs approvals from two different reviewers other than the author.
+
 [Start here](ONBOARDING.md) · [Branding and handoffs](BRANDING.md) · [Maintainer instructions](AGENTS.md) · [Specialist instructions](SKILL.md)
 
 ## Compatibility
