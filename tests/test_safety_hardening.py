@@ -16,6 +16,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import build_report  # noqa: E402
+import ledger_archive  # noqa: E402
 import render_ledger_doc  # noqa: E402
 import safety  # noqa: E402
 import scoped_report  # noqa: E402
@@ -183,6 +184,47 @@ class ContainedPathTests(unittest.TestCase):
             self.assertFalse(safety.contained(root, hop_escape))
             self.assertTrue(safety.contained(root, inside_file))
             self.assertTrue(safety.contained(root, inside_link))
+
+    def test_restore_and_archive_change_nothing_behind_a_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, "logs", "a.jsonl")
+            outside = os.path.join(tmp, "outside")
+            kept = os.path.join(outside, "kept.txt")
+            for path, text in ((source, "archived"), (kept, "keep")):
+                os.makedirs(os.path.dirname(path))
+                Path(path).write_text(text, encoding="utf-8")
+            os.chmod(outside, 0o755)
+
+            def state():
+                return os.listdir(outside), os.stat(outside).st_mode, Path(kept).read_text(encoding="utf-8")
+
+            def link(target, path):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                try:
+                    os.symlink(target, path)
+                except OSError as exc:
+                    self.skipTest(str(exc))
+
+            before = state()
+            rel = ledger_archive.rel_path(source)
+            with contextlib.closing(ledger_archive.Archive(os.path.join(tmp, "archive"))) as archive:
+                archive.archive_local("host", [source], log=lambda *_: None)
+                self.assertEqual(archive.restore("host", os.path.join(tmp, "restored")), 1)
+                for name, target, place in (("file", kept, "host/" + rel),
+                                            ("its folder", outside, "host/" + os.path.dirname(rel)),
+                                            ("host folder", outside, "host")):
+                    with self.subTest(restore_through=name):
+                        to = os.path.join(tmp, "restored through " + name)
+                        link(target, os.path.join(to, place))
+                        with contextlib.redirect_stderr(io.StringIO()) as err:
+                            self.assertEqual(archive.restore("host", to), 0)
+                        self.assertIn("refused destination outside", err.getvalue())
+                        self.assertEqual(state(), before)
+            with contextlib.closing(ledger_archive.Archive(os.path.join(tmp, "linked"))) as archive:
+                link(outside, os.path.join(tmp, "linked", "host"))
+                with self.assertRaises(safety.UnsafeValue):
+                    archive.archive_local("host", [source], log=lambda *_: None)
+                self.assertEqual(state(), before)
 
 
 class CredentialDirectoryCaseTests(unittest.TestCase):
