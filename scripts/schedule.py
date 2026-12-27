@@ -91,7 +91,7 @@ def _normalize_flags(flags):
             raise SystemExit("unsupported schedule flag: %r (allowed: %s)" % (f, ", ".join(sorted(RUN_FLAGS))))
         if f not in out:
             out.append(f)
-    return sorted(out)
+    return out
 
 
 def wrapper_path(home):
@@ -116,7 +116,7 @@ def wrapper_body(home, python, flags=(), expires=None):
         _check_plain(v, what)
     norm_flags = _normalize_flags(flags)
     args = ["--scheduled"] + [RUN_FLAGS[f] for f in norm_flags]
-    if expires is not None:
+    if expires:
         args += ["--until", parse_expires(expires)]
     if IS_WIN:
         cmdline = subprocess.list2cmdline([python, ledger, "run"] + args)
@@ -170,13 +170,14 @@ def crontab_lines():
 
 
 def material_config(home, python, frequency, time_, weekday, flags, expires, manifest=None):
-    """Everything that decides what the scheduled run will do; its hash ties a consent to exactly this."""
+    """Everything that decides what the scheduled run will do; its hash ties a consent to exactly this.
+    Values are checked but recorded as given ("3:00" is not rewritten to "03:00"): rewriting them would change the hash
+    and withdraw consents that were already given."""
     frequency = parse_frequency(frequency)
-    hh, mm = parse_time(time_)
-    norm_time = "%02d:%02d" % (hh, mm)
+    parse_time(time_)
     weekday = parse_weekday(weekday)
     norm_flags = _normalize_flags(flags)
-    if expires is not None:
+    if expires:
         expires = parse_expires(expires)
     hosts = []
     manifest_sha = None
@@ -192,7 +193,7 @@ def material_config(home, python, frequency, time_, weekday, flags, expires, man
                 hosts.append({"name": h.get("name"), "kind": h.get("kind", "local"), "ssh": h.get("ssh"), "distro": h.get("distro"), "roots": roots})
         except Exception:
             pass
-    return {"home": home, "python": python, "frequency": frequency, "time": norm_time, "weekday": weekday, "flags": norm_flags, "expires": expires,
+    return {"home": home, "python": python, "frequency": frequency, "time": time_, "weekday": weekday, "flags": sorted(norm_flags), "expires": expires,
             "wrapper": wrapper_body(home, python, norm_flags, expires), "hosts": hosts, "manifest_sha": manifest_sha}
 
 
@@ -297,12 +298,11 @@ def install(home, python, frequency, time_, weekday="mon", flags=(), dry_run=Fal
     hh, mm = parse_time(time_)
     weekday = parse_weekday(weekday)
     norm_flags = _normalize_flags(flags)
-    if expires is not None:
+    if expires:
         expires = parse_expires(expires)
     if frequency == "none":
         return remove(home, dry_run)
-    norm_time = "%02d:%02d" % (hh, mm)
-    mat = material_config(home, python, frequency, norm_time, weekday, norm_flags, expires, manifest)
+    mat = material_config(home, python, frequency, time_, weekday, norm_flags, expires, manifest)
     print(disclosure(home, mat, workdir))
     scheduler = "schtasks" if IS_WIN else "crontab"
     if not shutil.which(scheduler):
@@ -334,7 +334,7 @@ def install(home, python, frequency, time_, weekday="mon", flags=(), dry_run=Fal
         print("  NOTE: an entry already exists (%s) and will be replaced." % prior)
     wrapper = write_wrapper(home, python, norm_flags, expires) if not dry_run else wrapper_path(home)
     if IS_WIN:
-        cmd = ["schtasks", "/Create", "/F", "/TN", TASK_NAME, "/TR", '"%s"' % wrapper, "/ST", norm_time]
+        cmd = ["schtasks", "/Create", "/F", "/TN", TASK_NAME, "/TR", '"%s"' % wrapper, "/ST", "%02d:%02d" % (hh, mm)]
         if frequency == "daily":
             cmd += ["/SC", "DAILY"]
         elif frequency == "weekly":
@@ -404,7 +404,7 @@ def main():
     i.add_argument("--weekday", default="mon", choices=sorted(WEEKDAYS))
     i.add_argument("--anonymize", action="store_true", help="the scheduled run also builds the anonymised copy")
     i.add_argument("--archive-raw", action="store_true", help="the scheduled run also archives the raw log files")
-    i.add_argument("--expires", help="YYYY-MM-DD after which the scheduled run stops and removes the entry")
+    i.add_argument("--expires", type=parse_expires, help="YYYY-MM-DD after which the scheduled run stops and removes the entry")
     i.add_argument("--manifest", help="manifest.json whose hosts and roots are disclosed and covered by the consent")
     i.add_argument("--workdir")
     i.add_argument("--dry-run", action="store_true", help="print the command without changing anything")
@@ -414,7 +414,7 @@ def main():
     c.add_argument("--weekday", default="mon", choices=sorted(WEEKDAYS))
     c.add_argument("--anonymize", action="store_true")
     c.add_argument("--archive-raw", action="store_true")
-    c.add_argument("--expires")
+    c.add_argument("--expires", type=parse_expires)
     c.add_argument("--manifest")
     c.add_argument("--print", dest="do_print", action="store_true")
     r = sub.add_parser("remove")

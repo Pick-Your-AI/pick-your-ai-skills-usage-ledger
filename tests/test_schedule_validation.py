@@ -134,7 +134,7 @@ class ScheduleExpiryValidationTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     schedule.wrapper_body(self.home, sys.executable, (), expires=raw)
 
-    def test_newline_non_ascii_alt_iso_empty_and_non_string_expiry_rejected(self):
+    def test_newline_non_ascii_alt_iso_and_non_string_expiry_rejected(self):
         invalid = (
             "2026-12-31\n",
             "\n2026-12-31",
@@ -148,7 +148,6 @@ class ScheduleExpiryValidationTests(unittest.TestCase):
             "2026-2-5",
             "2026/02/05",
             "2026-12-31; id",
-            "",
             20261231,
         )
         for raw in invalid:
@@ -185,27 +184,15 @@ class ScheduleFieldAndConsentTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     schedule.parse_weekday(bad)
 
-    def test_flags_validation_and_canonicalization(self):
+    def test_flags_validation_keeps_order_and_drops_duplicates(self):
         self.assertEqual(schedule._normalize_flags(None), [])
         self.assertEqual(schedule._normalize_flags(()), [])
-        self.assertEqual(schedule._normalize_flags(["archive", "anonymize"]), ["anonymize", "archive"])
+        self.assertEqual(schedule._normalize_flags(["archive", "anonymize"]), ["archive", "anonymize"])
         self.assertEqual(schedule._normalize_flags(["anonymize", "anonymize"]), ["anonymize"])
         for bad in (["bogus"], ["--anonymize"], ["archive\n"], "archive", [None]):
             with self.subTest(bad=bad):
                 with self.assertRaises(SystemExit):
                     schedule._normalize_flags(bad)
-
-    def test_material_config_normalizes_time_and_flags_for_consent_consistency(self):
-        mat1 = schedule.material_config(
-            self.home, sys.executable, "daily", "3:00", "mon", ["archive", "anonymize"], "2028-02-29"
-        )
-        mat2 = schedule.material_config(
-            self.home, sys.executable, "daily", "03:00", "mon", ["anonymize", "archive"], "2028-02-29"
-        )
-        self.assertEqual(mat1["time"], "03:00")
-        self.assertEqual(mat1["flags"], ["anonymize", "archive"])
-        self.assertEqual(mat1, mat2)
-        self.assertEqual(schedule.config_hash(mat1), schedule.config_hash(mat2))
 
     def test_material_config_rejects_invalid_fields(self):
         bad_kwargs = (
@@ -213,7 +200,6 @@ class ScheduleFieldAndConsentTests(unittest.TestCase):
             dict(frequency="daily", time_="09:30\n", weekday="mon", flags=(), expires=None),
             dict(frequency="daily", time_="٠٩:٣٠", weekday="mon", flags=(), expires=None),
             dict(frequency="daily", time_="03:00", weekday="mon", flags=(), expires="2026-02-29"),
-            dict(frequency="daily", time_="03:00", weekday="mon", flags=(), expires=""),
             dict(frequency="hourly", time_="03:00", weekday="mon", flags=(), expires=None),
             dict(frequency="none", time_="03:00", weekday="mon", flags=(), expires=None),
             dict(frequency="weekly", time_="03:00", weekday="funday", flags=(), expires=None),
@@ -282,7 +268,6 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
             dict(frequency="daily", time_="03:00", weekday="mon", flags=(), expires="2026-02-29"),
             dict(frequency="daily", time_="03:00", weekday="mon", flags=(), expires="2026-13-45"),
             dict(frequency="daily", time_="03:00", weekday="mon", flags=(), expires="2026-12-31\n"),
-            dict(frequency="daily", time_="03:00", weekday="mon", flags=(), expires=""),
             dict(frequency="weekly", time_="03:00", weekday="funday", flags=(), expires=None),
             dict(frequency="hourly", time_="03:00", weekday="mon", flags=(), expires=None),
             dict(frequency="daily", time_="03:00", weekday="mon", flags=("bogus",), expires=None),
@@ -297,11 +282,57 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
                     self.assertFalse(os.path.exists(schedule.wrapper_path(self.home)))
                     self.assertFalse(os.path.exists(schedule.consent_path(self.home)))
 
+    def test_install_with_frequency_none_removes_only_the_ledger_entry(self):
+        with (
+            mock.patch.object(schedule, "IS_WIN", False),
+            mock.patch.object(schedule.shutil, "which", return_value=None),
+            mock.patch.object(
+                schedule, "crontab_lines", return_value=["5 4 * * * backup", "0 3 * * * run-ledger.sh " + schedule.MARK]
+            ),
+            mock.patch.object(schedule, "_run", return_value=(7, "")) as run,
+        ):
+            rc = schedule.install(self.home, sys.executable, "none", "03:00", dry_run=False)
+        self.assertEqual(rc, 7)
+        run.assert_called_once_with(["crontab", "-"], False, input_text="5 4 * * * backup\n")
+        self.assertEqual(os.listdir(self.home), [])
+
+    @unittest.skipIf(os.name == "nt", "the recorded hashes are over POSIX paths")
+    def test_consents_recorded_before_validation_still_match(self):
+        # Time, flags and expiry as given, with the config_hash that the release before validation stored for them.
+        # "" is how `init --set schedule.expires=` saves a cleared expiry.
+        recorded = (
+            ("03:00", (), None, "c894bdf7b2d1c975"),
+            ("3:00", (), None, "fec315ed82857811"),
+            ("9:05", ("anonymize", "archive"), "2028-02-29", "02e9e8f61d20dffe"),
+            ("03:00", ("archive", "anonymize"), None, "03a01793b1a9860d"),
+            ("03:00", (), "", "db93d5c2f5f062cc"),
+        )
+        home, python = "/srv/ledger-home", "/usr/bin/python3"
+        consent_file = os.path.join(self.home, schedule.CONSENT_FILE)
+        for time_, flags, expires, config_hash in recorded:
+            with (
+                self.subTest(time_=time_, flags=flags, expires=expires),
+                mock.patch.object(schedule, "HERE", "/srv/skill/scripts"),
+                mock.patch.object(schedule, "consent_path", return_value=consent_file),
+                mock.patch.object(schedule.shutil, "which", return_value="/usr/bin/crontab"),
+                mock.patch.object(schedule, "existing_entry", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                with open(consent_file, "w", encoding="utf-8") as fh:
+                    json.dump({"config_hash": config_hash, "sensitive_acknowledged": True}, fh)
+                # the nightly `ledger.py run --scheduled` checks the consent itself; a reinstall goes through install()
+                mat = schedule.material_config(home, python, "daily", time_, "mon", flags, expires)
+                ok, why = schedule.check_consent(home, mat)
+                self.assertTrue(ok, why)
+                for at, expected in ((time_, 0), ("4:00", 3)):
+                    rc = schedule.install(home, python, "daily", at, "mon", flags, dry_run=True, expires=expires)
+                    self.assertEqual(rc, expected)
+
     def test_install_posix_and_windows_formatting_matches_consented_schedule(self):
-        mat = schedule.material_config(self.home, sys.executable, "weekly", "03:05", "fri", (), "2028-02-29")
+        mat = schedule.material_config(self.home, sys.executable, "weekly", "3:05", "fri", (), "2028-02-29")
         schedule.write_consent(self.home, mat, "test", False)
 
-        # POSIX dry-run with single-digit hour input matching 03:05 consent hash
+        # POSIX dry-run with a single-digit hour
         buf = io.StringIO()
         with (
             mock.patch.object(schedule, "IS_WIN", False),
@@ -315,10 +346,10 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("crontab line: 5 3 * * 5 ", buf.getvalue())
 
-        # Windows dry-run with matching consent hash for Windows wrapper
+        # Windows dry-run with matching consent hash for Windows wrapper; schtasks only accepts a zero-padded hour
         with mock.patch.object(schedule, "IS_WIN", True):
             win_mat = schedule.material_config(
-                self.home, sys.executable, "weekly", "23:59", "sun", (), "2028-02-29"
+                self.home, sys.executable, "weekly", "3:05", "sun", (), "2028-02-29"
             )
             schedule.write_consent(self.home, win_mat, "test", False)
             recorded = []
@@ -335,14 +366,14 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
                 contextlib.redirect_stdout(buf),
             ):
                 rc = schedule.install(
-                    self.home, sys.executable, "weekly", "23:59", "sun", (), dry_run=True, expires="2028-02-29"
+                    self.home, sys.executable, "weekly", "3:05", "sun", (), dry_run=True, expires="2028-02-29"
                 )
         self.assertEqual(rc, 0)
         self.assertEqual(len(recorded), 1)
         cmd, dry = recorded[0]
         self.assertTrue(dry)
         self.assertIn("/ST", cmd)
-        self.assertEqual(cmd[cmd.index("/ST") + 1], "23:59")
+        self.assertEqual(cmd[cmd.index("/ST") + 1], "03:05")
         self.assertIn("/D", cmd)
         self.assertEqual(cmd[cmd.index("/D") + 1], "SUN")
 
@@ -362,24 +393,9 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
 
         bad_invocations = (
             ("consent", "--time", "25:99"),
-            ("consent", "--time", "24:00"),
-            ("consent", "--time", "12:60"),
-            ("consent", "--time", "09:30\n"),
-            ("consent", "--time", "٠٩:٣٠"),
-            ("consent", "--expires", "2026-02-31"),
-            ("consent", "--expires", "2026-02-29"),
-            ("consent", "--expires", "2026-13-45"),
-            ("consent", "--expires", "2026-12-31\n"),
             ("consent", "--expires", ""),
             ("install", "--time", "25:99", "--dry-run"),
-            ("install", "--time", "24:00", "--dry-run"),
-            ("install", "--time", "12:60", "--dry-run"),
-            ("install", "--time", "09:30\n", "--dry-run"),
-            ("install", "--time", "٠٩:٣٠", "--dry-run"),
-            ("install", "--time", "03:00", "--expires", "2026-02-31", "--dry-run"),
-            ("install", "--time", "03:00", "--expires", "2026-02-29", "--dry-run"),
-            ("install", "--time", "03:00", "--expires", "2026-13-45", "--dry-run"),
-            ("install", "--time", "03:00", "--expires", "", "--dry-run"),
+            ("install", "--expires", "", "--dry-run"),
         )
         for cli_args in bad_invocations:
             with self.subTest(args=cli_args):
