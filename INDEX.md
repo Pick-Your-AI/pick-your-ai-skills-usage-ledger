@@ -37,7 +37,7 @@ Each entry separates canonical contracts from operational documentation and synt
 | Path | What it defines |
 |---|---|
 | `SKILL.md` | Authoritative skill contract: disclosure table, opt-in consent gates, evidence classes (A/B/C), anonymization, untrusted-data inoculation, and token definitions. |
-| `agents/openai.yaml` | Agent interface metadata and `default_prompt` enforcing onboarding disclosure, consent gates, and untrusted-data boundaries. |
+| `agents/openai.yaml` | Agent interface metadata and the `default_prompt`, which tells the agent to follow onboarding disclosure, consent gates, and untrusted-data boundaries. It is guidance, not enforcement. |
 | `AGENTS.md` | Maintainer instructions, required verification commands, and change boundaries. |
 | `ONBOARDING.md` | Interactive onboarding flow and first-run configuration guidance. |
 | `CLAW_HUB_PUBLISHING.md` | Text-only ClawHub bundle packaging and exclusion requirements. |
@@ -60,7 +60,7 @@ Each entry separates canonical contracts from operational documentation and synt
 
 | Path | Role |
 |---|---|
-| `templates/pricing.json` | Bundled list-price snapshot template (`snapshot_date` and per-model rates). |
+| `templates/pricing.json` | Bundled list-price snapshot template (per-model rates, some with a `verified_at` date). |
 | `templates/manifest.example.json` | Example workstation manifest structure. |
 | `templates/accounts.example.json` | Example account attribution rules template. |
 | `templates/report_config.example.json` | Example neutral report configuration template. |
