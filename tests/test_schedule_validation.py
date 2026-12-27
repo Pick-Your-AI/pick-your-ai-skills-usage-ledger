@@ -331,9 +331,6 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
                     self.assertEqual(rc, expected)
 
     def test_install_posix_and_windows_formatting_matches_consented_schedule(self):
-        mat = schedule.material_config(self.home, sys.executable, "weekly", "3:05", "fri", (), "2028-02-29")
-        schedule.write_consent(self.home, mat, "test", False)
-
         # POSIX dry-run with a single-digit hour
         buf = io.StringIO()
         with (
@@ -342,6 +339,8 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
             mock.patch.object(schedule, "existing_entry", return_value=None),
             contextlib.redirect_stdout(buf),
         ):
+            mat = schedule.material_config(self.home, sys.executable, "weekly", "3:05", "fri", (), "2028-02-29")
+            schedule.write_consent(self.home, mat, "test", False)
             rc = schedule.install(
                 self.home, sys.executable, "weekly", "3:05", "fri", (), dry_run=True, expires="2028-02-29"
             )

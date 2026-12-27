@@ -28,3 +28,5 @@ jobs:
         run: python scripts/validate_quality.py
       - name: Plandex synthetic collector, store, pricing and report tests
         run: python -m unittest discover -s tests -p 'test_plandex*.py' -v
+      - name: Schedule validation tests
+        run: python -m unittest discover -s tests -p 'test_schedule_validation.py' -v
