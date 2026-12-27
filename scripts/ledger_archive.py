@@ -161,11 +161,11 @@ class Archive:
         return dest, rel
 
     def _checked_dest(self, host, path):
-        """Destination inside the archive root, verified after creating (and resolving) its parent directory."""
+        """Destination inside the archive root, checked before its parent directory is created."""
         dest, rel = self.dest_for(host, path)
-        safety.private_dir(os.path.dirname(dest))
         if not safety.contained(self.path, dest):
             raise safety.UnsafeValue("archive destination escapes the archive root: %r" % path[:80])
+        safety.private_dir(os.path.dirname(dest))
         return dest, rel
 
     def _write(self, host, path, data, size, mtime, sha, existed):
@@ -415,10 +415,10 @@ class Archive:
                 sys.stderr.write("restore: skipped %s\n" % safety.clean_for_terminal(str(ex), limit=300))
                 continue
             dest = os.path.join(to, host, rel)
-            safety.private_dir(os.path.dirname(dest))
             if not safety.contained(to, dest):
                 sys.stderr.write("restore: refused destination outside %s for %r\n" % (to, f["path"]))
                 continue
+            safety.private_dir(os.path.dirname(dest))
             src_path, _ = self.dest_for(host, f["path"])
             if not safety.contained(self.path, src_path):
                 continue

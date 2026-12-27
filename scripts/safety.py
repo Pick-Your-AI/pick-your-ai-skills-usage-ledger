@@ -30,18 +30,19 @@ import stat
 import sys
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-HOST_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+HOST_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 IS_POSIX = os.name != "nt"
 ALLOW_SHARED_ENV = "AI_USAGE_LEDGER_ALLOW_SHARED"
-SSH_TARGET_RE = re.compile(r"^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]*$")
-REMOTE_PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]+$")
-INTERPRETER_RE = re.compile(r"^(?:python3?(?:\.\d+)?|/[A-Za-z0-9._/-]+/python3?(?:\.\d+)?)$")
-DISTRO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-PYTHON_BASENAME_RE = re.compile(r"^python(?:3(?:\.\d+)?)?w?(?:\.exe)?$", re.IGNORECASE)
-COLOR_RE = re.compile(r"^(?:#[0-9A-Fa-f]{3,8}|[A-Za-z]{3,30}|(?:rgb|rgba|hsl|hsla)\([0-9.,%\s]+\))$")
-CSS_TOKEN_NAME_RE = re.compile(r"^[a-z0-9-]{1,40}$")
-CSS_TOKEN_VALUE_RE = re.compile(r"^[A-Za-z0-9#%.,()\s'\"-]{1,120}$")
-FONT_RE = re.compile(r"^[A-Za-z0-9 ,'\"-]{1,120}$")
+SSH_TARGET_RE = re.compile(r"^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+REMOTE_PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]+\Z")
+INTERPRETER_RE = re.compile(r"^(?:python3?(?:\.\d+)?|/[A-Za-z0-9._/-]+/python3?(?:\.\d+)?)\Z")
+DISTRO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+PYTHON_BASENAME_RE = re.compile(r"^python(?:3(?:\.\d+)?)?w?(?:\.exe)?\Z", re.IGNORECASE)
+COLOR_RE = re.compile(r"^(?:#[0-9A-Fa-f]{3,8}|[A-Za-z]{3,30}|(?:rgb|rgba|hsl|hsla)\([0-9.,% ]+\))\Z")
+CSS_TOKEN_NAME_RE = re.compile(r"^[a-z0-9-]{1,40}\Z")
+CSS_TOKEN_VALUE_RE = re.compile(r"^[A-Za-z0-9#%.,() '\"-]{1,120}\Z")
+FONT_RE = re.compile(r"^[A-Za-z0-9 ,'\"-]{1,120}\Z")
+DATA_IMAGE_URI_RE = re.compile(r"^data:image/[a-z0-9.+-]+;base64,[a-z0-9+/=]+\Z", re.IGNORECASE | re.ASCII)
 _CSS_FORBIDDEN = re.compile(r"</|@import|url\s*\(|expression\s*\(|javascript:|behavior\s*:|-moz-binding", re.IGNORECASE)
 
 # inline styles and scripts are what the self-contained pages are made of; nothing may be fetched from anywhere
@@ -217,26 +218,38 @@ def check_source_path(p, what="source path"):
 
 
 def safe_relative(rel):
-    """An archive-relative path: no absolute prefix, no '..' component, no empty result."""
+    """An archive-relative path: no drive prefix, no '..' component, no control characters, no empty result."""
     r = str(rel).replace("\\", "/").strip("/")
+    if _CONTROL.search(r):
+        raise UnsafeValue("unsafe relative path: %r" % str(rel)[:80])
     parts = [x for x in r.split("/") if x not in ("", ".")]
-    if not parts or any(x == ".." for x in parts) or re.match(r"^[A-Za-z]:", parts[0]) and len(parts[0]) == 2 and False:
+    if not parts or any(x == ".." for x in parts) or re.match(r"^[A-Za-z]:", parts[0]):
         raise UnsafeValue("unsafe relative path: %r" % str(rel)[:80])
     return "/".join(parts)
 
 
 def contained(root, dest):
-    """True when dest (after symlink resolution of its parent) stays inside root."""
+    """True when dest (after symlink resolution of both its parent and target) stays inside root."""
+    if not root or not dest:
+        return False
     root_r = os.path.realpath(root)
-    parent_r = os.path.realpath(os.path.dirname(dest))
+    parent_r = os.path.realpath(os.path.dirname(os.path.abspath(dest)))
+    dest_r = os.path.realpath(dest)
     try:
-        return os.path.commonpath([root_r, parent_r]) == root_r
+        return (os.path.commonpath([root_r, parent_r]) == root_r
+                and os.path.commonpath([root_r, dest_r]) == root_r)
     except ValueError:
         return False
 
 
 def _text(v):
     return html.escape(str(v), quote=True) if v is not None else ""
+
+
+def image_data_uri(value):
+    """The value as a base64 image that is safe inside src="...", or None. Line breaks in the base64 text are removed."""
+    uri = "".join(str(value or "").split())
+    return uri if DATA_IMAGE_URI_RE.match(uri) else None
 
 
 def sanitize_branding(b, base_dir=None, logo_to_data_uri=None):
@@ -271,19 +284,23 @@ def sanitize_branding(b, base_dir=None, logo_to_data_uri=None):
     logo = b.get("logo")
     if logo:
         s = str(logo)
-        if s.startswith("data:image/"):
-            out["logo"] = s
-        elif s.startswith(("http://", "https://")):
-            if allow_external and s.startswith("https://"):
+        if s.lower().startswith("data:"):
+            uri = image_data_uri(s)
+            if uri:
+                out["logo"] = uri
+            else:
+                warnings.append("branding.logo data URI is not a valid base64 image and was ignored")
+        elif s.lower().startswith(("http://", "https://")):
+            if allow_external and s.lower().startswith("https://") and not _CONTROL.search(s):
                 out["logo"] = _text(s)
             else:
                 warnings.append("branding.logo is a remote URL; set allow_external_resources: true to load it, or point it at a local file")
         else:
-            uri = logo_to_data_uri(s, base_dir) if logo_to_data_uri else None
-            if uri and str(uri).startswith("data:"):
+            uri = image_data_uri(logo_to_data_uri(s, base_dir)) if logo_to_data_uri else None
+            if uri:
                 out["logo"] = uri
             else:
-                warnings.append("branding.logo file not found and was ignored: %r" % s[:80])
+                warnings.append("branding.logo is not an image file that exists and was ignored: %r" % s[:80])
     if b.get("google_fonts_url"):
         u = str(b["google_fonts_url"])
         if allow_external and u.startswith("https://fonts.googleapis.com/") and not _CONTROL.search(u):
@@ -321,7 +338,7 @@ def is_credential_file(path):
     base = p.rstrip("/").split("/")[-1]
     if base.lower() in _CRED_BASENAMES or _CRED_PATTERNS.search(base):
         return True
-    return any(part in _CRED_DIRS for part in p.split("/")[:-1])
+    return any(part.lower() in _CRED_DIRS for part in p.rstrip("/").split("/"))
 
 
 def clean_for_terminal(text, limit=4000):
