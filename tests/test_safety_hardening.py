@@ -18,6 +18,7 @@ if str(SCRIPTS) not in sys.path:
 import build_report  # noqa: E402
 import render_ledger_doc  # noqa: E402
 import safety  # noqa: E402
+import scoped_report  # noqa: E402
 
 
 class SanitizeBrandingLogoTests(unittest.TestCase):
@@ -77,12 +78,17 @@ class SanitizeBrandingLogoTests(unittest.TestCase):
                     self.assertNotIn("alert(1)", page)
                     self.assertNotIn("<img", page)
                     self.assertIn("branding.logo", warnings)
+            with self.assertRaisesRegex(ValueError, "branding.logo"):
+                scoped_report._presentation({"branding": {"logo": payload}})
 
     def test_every_page_shows_a_base64_logo(self):
-        for name, (page, warnings) in self._pages("data:image/png;base64,iVBORw0K\nGgo=\n").items():
-            with self.subTest(page=name):
-                self.assertIn('<img src="data:image/png;base64,iVBORw0KGgo="', page)
-                self.assertNotIn("branding.logo", warnings)
+        for scheme in ("data", "DATA"):
+            logo = scheme + ":image/png;base64,iVBORw0K\nGgo=\n"
+            for name, (page, warnings) in self._pages(logo).items():
+                with self.subTest(page=name, scheme=scheme):
+                    self.assertIn('<img src="%s:image/png;base64,iVBORw0KGgo="' % scheme, page)
+                    self.assertNotIn("branding.logo", warnings)
+            self.assertEqual(scoped_report._presentation({"branding": {"logo": logo}})[0]["logo"], logo)
 
     def test_rejects_non_image_local_file_returned_by_logo_loader(self):
         with tempfile.TemporaryDirectory() as tmp:

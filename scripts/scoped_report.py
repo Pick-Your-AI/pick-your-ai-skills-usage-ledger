@@ -341,11 +341,10 @@ def _presentation(config):
         brand.update(rc.get("branding") or {})
         theme = rc.get("theme_default") or theme
     logo = brand.get("logo")
-    if logo and not str(logo).startswith(("http:", "https:", "data:")) and not Path(logo).is_absolute():
+    if logo and not str(logo).lower().startswith(("http:", "https:", "data:")) and not Path(logo).is_absolute():
         candidates = ([Path(report_path).resolve().parent / logo] if report_path else []) + [HERE.parent / logo]
         brand["logo"] = str(next((path for path in candidates if path.is_file()), candidates[0]))
-    if str(brand.get("logo", "")).startswith("data:") and not re.fullmatch(
-            r"data:image/[a-zA-Z0-9.+-]+;base64,[a-zA-Z0-9+/=\s]+", str(brand["logo"])):
+    if str(logo or "").lower().startswith("data:") and not safety.image_data_uri(logo):
         raise ValueError("branding.logo must be a local image or a base64 image data URI")
     return brand, theme
 

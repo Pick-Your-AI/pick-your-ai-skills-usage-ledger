@@ -319,20 +319,16 @@ def logo_uri(path):
     import base64
     import mimetypes
     import safety
-    if not path:
-        return None
-    if path.startswith("http"):
+    if not path or path.lower().startswith("http"):
         return None  # generated pages are self-contained; point branding.logo at a local file
     uri = path
-    if not path.startswith("data:"):
-        if not os.path.isfile(path):
-            return None
+    if os.path.isfile(path):
         mt = mimetypes.guess_type(path)[0] or "image/png"
         with open(path, "rb") as fh:
             uri = "data:%s;base64,%s" % (mt, base64.b64encode(fh.read()).decode("ascii"))
     uri = safety.image_data_uri(uri)  # it goes into the page as it is
     if not uri:
-        print("branding: branding.logo is not a base64 image or an image file and was ignored", file=sys.stderr)
+        print("branding: branding.logo is not a base64 image or an image file that exists and was ignored", file=sys.stderr)
     return uri
 
 
