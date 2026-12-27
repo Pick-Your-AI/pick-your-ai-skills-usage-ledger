@@ -175,12 +175,15 @@ class CredentialDirectoryCaseTests(unittest.TestCase):
 
 
 class RegexNewlineAndSafeRelativeTests(unittest.TestCase):
-    def test_ssh_wsl_and_host_validators_reject_trailing_newlines(self):
+    def test_ssh_wsl_and_host_validators_reject_newlines(self):
         for bad_ssh in (
             {"ssh": "u@h\n"},
+            {"ssh": "u@\nh"},
             {"ssh": "u@h", "remote_tmp": "/tmp/a\n"},
+            {"ssh": "u@h", "remote_tmp": "/tmp/a\nb"},
             {"ssh": "u@h", "python": "python3\n"},
             {"ssh": "u@h", "python": "/usr/bin/python3\n"},
+            {"ssh": "u@h", "python": "/usr\nbin/python3"},
         ):
             with self.subTest(bad_ssh=bad_ssh):
                 with self.assertRaises(safety.UnsafeValue):
@@ -193,6 +196,7 @@ class RegexNewlineAndSafeRelativeTests(unittest.TestCase):
 
         for bad_wsl in (
             {"distro": "Ubuntu\n"},
+            {"distro": "Ubu\ntu"},
             {"distro": "Ubuntu", "python": "python3\n"},
         ):
             with self.subTest(bad_wsl=bad_wsl):
@@ -204,8 +208,10 @@ class RegexNewlineAndSafeRelativeTests(unittest.TestCase):
             ("Ubuntu", "python3"),
         )
 
-        with self.assertRaises(safety.UnsafeValue):
-            safety.check_host_name("myhost\n")
+        for bad_name in ("myhost\n", "my\nhost"):
+            with self.subTest(bad_name=bad_name):
+                with self.assertRaises(safety.UnsafeValue):
+                    safety.check_host_name(bad_name)
         self.assertEqual(safety.check_host_name("myhost-1.local"), "myhost-1.local")
 
         self.assertIsNone(safety.PYTHON_BASENAME_RE.match("python3\n"))
