@@ -175,7 +175,8 @@ def material_config(home, python, frequency, time_, weekday, flags, expires, man
     and withdraw consents that were already given."""
     frequency = parse_frequency(frequency)
     parse_time(time_)
-    weekday = parse_weekday(weekday)
+    if frequency == "weekly":  # nothing else uses it, so an odd saved weekday must not stop a daily or monthly run
+        parse_weekday(weekday)
     norm_flags = _normalize_flags(flags)
     if expires:
         expires = parse_expires(expires)
@@ -296,7 +297,6 @@ def install(home, python, frequency, time_, weekday="mon", flags=(), dry_run=Fal
     """consent: "ask" (typed confirmation on a terminal, else a valid consent file is required), or "file" (consent file only)."""
     frequency = parse_frequency(frequency, allow_none=True)
     hh, mm = parse_time(time_)
-    weekday = parse_weekday(weekday)
     norm_flags = _normalize_flags(flags)
     if expires:
         expires = parse_expires(expires)
@@ -345,7 +345,8 @@ def install(home, python, frequency, time_, weekday="mon", flags=(), dry_run=Fal
         if rc == 0:
             print("Installed. Remove at any time with: python3 scripts/ledger.py schedule remove")
         return rc
-    spec = {"daily": "%d %d * * *", "weekly": "%d %d * * " + str(WEEKDAYS[weekday][1]), "monthly": "%d %d 1 * *"}[frequency]
+    day = WEEKDAYS[weekday][1] if frequency == "weekly" else "*"
+    spec = {"daily": "%d %d * * *", "weekly": "%d %d * * " + str(day), "monthly": "%d %d 1 * *"}[frequency]
     line = "%s %s %s" % (spec % (mm, hh), shlex.quote(wrapper), MARK)
     keep = [x for x in crontab_lines() if MARK not in x] if not dry_run else []
     new = "\n".join(keep + [line]) + "\n"

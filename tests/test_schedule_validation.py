@@ -298,20 +298,22 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "the recorded hashes are over POSIX paths")
     def test_consents_recorded_before_validation_still_match(self):
-        # Time, flags and expiry as given, with the config_hash that the release before validation stored for them.
-        # "" is how `init --set schedule.expires=` saves a cleared expiry.
+        # Schedules as given, with the config_hash that the release before validation stored for them. `init --set` saves
+        # any text: "" for a cleared expiry, "Monday" for a weekday that a daily or monthly schedule never uses.
         recorded = (
-            ("03:00", (), None, "c894bdf7b2d1c975"),
-            ("3:00", (), None, "fec315ed82857811"),
-            ("9:05", ("anonymize", "archive"), "2028-02-29", "02e9e8f61d20dffe"),
-            ("03:00", ("archive", "anonymize"), None, "03a01793b1a9860d"),
-            ("03:00", (), "", "db93d5c2f5f062cc"),
+            ("daily", "03:00", "mon", (), None, "c894bdf7b2d1c975"),
+            ("daily", "3:00", "mon", (), None, "fec315ed82857811"),
+            ("daily", "9:05", "mon", ("anonymize", "archive"), "2028-02-29", "02e9e8f61d20dffe"),
+            ("daily", "03:00", "mon", ("archive", "anonymize"), None, "03a01793b1a9860d"),
+            ("daily", "03:00", "mon", (), "", "db93d5c2f5f062cc"),
+            ("daily", "03:00", "Monday", (), None, "11bd77387c335af0"),
+            ("monthly", "03:00", "Monday", (), None, "6e98039c81a77208"),
         )
         home, python = "/srv/ledger-home", "/usr/bin/python3"
         consent_file = os.path.join(self.home, schedule.CONSENT_FILE)
-        for time_, flags, expires, config_hash in recorded:
+        for frequency, time_, weekday, flags, expires, config_hash in recorded:
             with (
-                self.subTest(time_=time_, flags=flags, expires=expires),
+                self.subTest(frequency=frequency, time_=time_, weekday=weekday, flags=flags, expires=expires),
                 mock.patch.object(schedule, "HERE", "/srv/skill/scripts"),
                 mock.patch.object(schedule, "consent_path", return_value=consent_file),
                 mock.patch.object(schedule.shutil, "which", return_value="/usr/bin/crontab"),
@@ -321,11 +323,11 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
                 with open(consent_file, "w", encoding="utf-8") as fh:
                     json.dump({"config_hash": config_hash, "sensitive_acknowledged": True}, fh)
                 # the nightly `ledger.py run --scheduled` checks the consent itself; a reinstall goes through install()
-                mat = schedule.material_config(home, python, "daily", time_, "mon", flags, expires)
+                mat = schedule.material_config(home, python, frequency, time_, weekday, flags, expires)
                 ok, why = schedule.check_consent(home, mat)
                 self.assertTrue(ok, why)
                 for at, expected in ((time_, 0), ("4:00", 3)):
-                    rc = schedule.install(home, python, "daily", at, "mon", flags, dry_run=True, expires=expires)
+                    rc = schedule.install(home, python, frequency, at, weekday, flags, dry_run=True, expires=expires)
                     self.assertEqual(rc, expected)
 
     def test_install_posix_and_windows_formatting_matches_consented_schedule(self):
@@ -348,9 +350,7 @@ class ScheduleInstallAndCLITests(unittest.TestCase):
 
         # Windows dry-run with matching consent hash for Windows wrapper; schtasks only accepts a zero-padded hour
         with mock.patch.object(schedule, "IS_WIN", True):
-            win_mat = schedule.material_config(
-                self.home, sys.executable, "weekly", "3:05", "sun", (), "2028-02-29"
-            )
+            win_mat = schedule.material_config(self.home, sys.executable, "weekly", "3:05", "sun", (), "2028-02-29")
             schedule.write_consent(self.home, win_mat, "test", False)
             recorded = []
 
