@@ -29,7 +29,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -40,11 +40,58 @@ MARK = "# ai-usage-ledger"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 WEEKDAYS = {"mon": ("MON", 1), "tue": ("TUE", 2), "wed": ("WED", 3), "thu": ("THU", 4), "fri": ("FRI", 5), "sat": ("SAT", 6), "sun": ("SUN", 0)}
+FREQUENCIES = ("daily", "weekly", "monthly")
+TIME_RE = re.compile(r"\A([0-9]{1,2}):([0-9]{2})\Z")
+DATE_RE = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 
 def parse_time(t):
-    hh, mm = (t or "03:00").split(":")
-    return int(hh) % 24, int(mm) % 60
+    if not isinstance(t, str):
+        raise SystemExit("time must be HH:MM (00:00-23:59)")
+    m = TIME_RE.fullmatch(t)
+    if not m:
+        raise SystemExit("time must be HH:MM (00:00-23:59)")
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        raise SystemExit("time must be a valid 24-hour clock time (00:00-23:59): %r" % t)
+    return hh, mm
+
+
+def parse_expires(expires):
+    if not isinstance(expires, str) or not DATE_RE.fullmatch(expires):
+        raise SystemExit("expires must be YYYY-MM-DD")
+    try:
+        date.fromisoformat(expires)
+    except ValueError:
+        raise SystemExit("expires must be a valid calendar date (YYYY-MM-DD): %r" % expires)
+    return expires
+
+
+def parse_frequency(frequency, allow_none=False):
+    valid = ("none",) + FREQUENCIES if allow_none else FREQUENCIES
+    if not isinstance(frequency, str) or frequency not in valid:
+        raise SystemExit("frequency must be %s or %s" % (", ".join(valid[:-1]), valid[-1]))
+    return frequency
+
+
+def parse_weekday(weekday):
+    if not isinstance(weekday, str) or weekday not in WEEKDAYS:
+        raise SystemExit("weekday must be one of %s" % ", ".join(sorted(WEEKDAYS)))
+    return weekday
+
+
+def _normalize_flags(flags):
+    if flags is None:
+        return []
+    if isinstance(flags, (str, bytes)):
+        raise SystemExit("flags must be a sequence of flag names, not %r" % flags)
+    out = []
+    for f in flags:
+        if not isinstance(f, str) or f not in RUN_FLAGS:
+            raise SystemExit("unsupported schedule flag: %r (allowed: %s)" % (f, ", ".join(sorted(RUN_FLAGS))))
+        if f not in out:
+            out.append(f)
+    return sorted(out)
 
 
 def wrapper_path(home):
@@ -67,11 +114,10 @@ def wrapper_body(home, python, flags=(), expires=None):
     log = os.path.join(home, "logs", "run.log")
     for v, what in ((home, "ledger home"), (python, "python path")):
         _check_plain(v, what)
-    args = ["--scheduled"] + [RUN_FLAGS[f] for f in flags if f in RUN_FLAGS]
-    if expires:
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(expires)):
-            raise SystemExit("expires must be YYYY-MM-DD")
-        args += ["--until", str(expires)]
+    norm_flags = _normalize_flags(flags)
+    args = ["--scheduled"] + [RUN_FLAGS[f] for f in norm_flags]
+    if expires is not None:
+        args += ["--until", parse_expires(expires)]
     if IS_WIN:
         cmdline = subprocess.list2cmdline([python, ledger, "run"] + args)
         if any(ch in home + log for ch in "%!^&|<>\""):
@@ -125,6 +171,13 @@ def crontab_lines():
 
 def material_config(home, python, frequency, time_, weekday, flags, expires, manifest=None):
     """Everything that decides what the scheduled run will do; its hash ties a consent to exactly this."""
+    frequency = parse_frequency(frequency)
+    hh, mm = parse_time(time_)
+    norm_time = "%02d:%02d" % (hh, mm)
+    weekday = parse_weekday(weekday)
+    norm_flags = _normalize_flags(flags)
+    if expires is not None:
+        expires = parse_expires(expires)
     hosts = []
     manifest_sha = None
     if manifest and os.path.isfile(manifest):
@@ -139,8 +192,8 @@ def material_config(home, python, frequency, time_, weekday, flags, expires, man
                 hosts.append({"name": h.get("name"), "kind": h.get("kind", "local"), "ssh": h.get("ssh"), "distro": h.get("distro"), "roots": roots})
         except Exception:
             pass
-    return {"home": home, "python": python, "frequency": frequency, "time": time_, "weekday": weekday, "flags": sorted(flags), "expires": expires,
-            "wrapper": wrapper_body(home, python, flags, expires), "hosts": hosts, "manifest_sha": manifest_sha}
+    return {"home": home, "python": python, "frequency": frequency, "time": norm_time, "weekday": weekday, "flags": norm_flags, "expires": expires,
+            "wrapper": wrapper_body(home, python, norm_flags, expires), "hosts": hosts, "manifest_sha": manifest_sha}
 
 
 def config_hash(mat):
@@ -218,9 +271,11 @@ def check_consent(home, mat):
             rec = json.load(fh)
     except Exception as ex:
         return False, "consent file unreadable: %s" % ex
+    if not isinstance(rec, dict):
+        return False, "consent file unreadable: expected a JSON object"
     if rec.get("config_hash") != config_hash(mat):
         return False, "the schedule, wrapper, hosts or flags changed since consent was given (%s); review and consent again" % rec.get("approved_at")
-    if sensitive_reasons(mat) and not rec.get("sensitive_acknowledged"):
+    if sensitive_reasons(mat) and rec.get("sensitive_acknowledged") is not True:
         return False, "this schedule is high-impact (archive, SSH, WSL or other profiles) and the consent did not acknowledge that"
     return True, "consented %s by %s" % (rec.get("approved_at"), rec.get("approved_by"))
 
@@ -238,12 +293,16 @@ def existing_entry():
 
 def install(home, python, frequency, time_, weekday="mon", flags=(), dry_run=False, expires=None, manifest=None, workdir=None, consent="ask"):
     """consent: "ask" (typed confirmation on a terminal, else a valid consent file is required), or "file" (consent file only)."""
-    if not re.fullmatch(r"\d{1,2}:\d{2}", str(time_ or "")):
-        raise SystemExit("time must be HH:MM")
+    frequency = parse_frequency(frequency, allow_none=True)
     hh, mm = parse_time(time_)
+    weekday = parse_weekday(weekday)
+    norm_flags = _normalize_flags(flags)
+    if expires is not None:
+        expires = parse_expires(expires)
     if frequency == "none":
         return remove(home, dry_run)
-    mat = material_config(home, python, frequency, time_, weekday, flags, expires, manifest)
+    norm_time = "%02d:%02d" % (hh, mm)
+    mat = material_config(home, python, frequency, norm_time, weekday, norm_flags, expires, manifest)
     print(disclosure(home, mat, workdir))
     scheduler = "schtasks" if IS_WIN else "crontab"
     if not shutil.which(scheduler):
@@ -273,24 +332,20 @@ def install(home, python, frequency, time_, weekday="mon", flags=(), dry_run=Fal
     prior = existing_entry()  # looked up only once consent is settled, and tolerant of a missing scheduler binary
     if prior:
         print("  NOTE: an entry already exists (%s) and will be replaced." % prior)
-    wrapper = write_wrapper(home, python, flags, expires) if not dry_run else wrapper_path(home)
+    wrapper = write_wrapper(home, python, norm_flags, expires) if not dry_run else wrapper_path(home)
     if IS_WIN:
-        cmd = ["schtasks", "/Create", "/F", "/TN", TASK_NAME, "/TR", '"%s"' % wrapper, "/ST", "%02d:%02d" % (hh, mm)]
+        cmd = ["schtasks", "/Create", "/F", "/TN", TASK_NAME, "/TR", '"%s"' % wrapper, "/ST", norm_time]
         if frequency == "daily":
             cmd += ["/SC", "DAILY"]
         elif frequency == "weekly":
-            cmd += ["/SC", "WEEKLY", "/D", WEEKDAYS.get(weekday, WEEKDAYS["mon"])[0]]
+            cmd += ["/SC", "WEEKLY", "/D", WEEKDAYS[weekday][0]]
         elif frequency == "monthly":
             cmd += ["/SC", "MONTHLY", "/D", "1"]
-        else:
-            raise SystemExit("frequency must be none, daily, weekly or monthly")
         rc, _ = _run(cmd, dry_run)
         if rc == 0:
             print("Installed. Remove at any time with: python3 scripts/ledger.py schedule remove")
         return rc
-    spec = {"daily": "%d %d * * *", "weekly": "%d %d * * " + str(WEEKDAYS.get(weekday, WEEKDAYS["mon"])[1]), "monthly": "%d %d 1 * *"}.get(frequency)
-    if not spec:
-        raise SystemExit("frequency must be none, daily, weekly or monthly")
+    spec = {"daily": "%d %d * * *", "weekly": "%d %d * * " + str(WEEKDAYS[weekday][1]), "monthly": "%d %d 1 * *"}[frequency]
     line = "%s %s %s" % (spec % (mm, hh), shlex.quote(wrapper), MARK)
     keep = [x for x in crontab_lines() if MARK not in x] if not dry_run else []
     new = "\n".join(keep + [line]) + "\n"
