@@ -2,7 +2,9 @@
 
 import contextlib
 import io
+import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +16,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import build_report  # noqa: E402
+import render_ledger_doc  # noqa: E402
 import safety  # noqa: E402
 
 
@@ -32,7 +35,6 @@ class SanitizeBrandingLogoTests(unittest.TestCase):
             "data:image/svg+xml,<svg onload=alert(1)>",
             "data:image/svg+xml;utf8,<svg onload=alert(1)>",
             "data:image/png;base64,",
-            "data:image/png;base64,AAAA\n",
             'data:text/html"><script>alert(1)</script>',
             "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
             'DATA:image/png"><script>alert(1)</script>',
@@ -43,15 +45,44 @@ class SanitizeBrandingLogoTests(unittest.TestCase):
                 self.assertNotIn("logo", out)
                 self.assertTrue(out["_warnings"])
 
-    def test_brand_blocks_strips_data_uri_xss_from_html_output(self):
-        payload = 'data:image/png"><script>alert(1)</script><img src="'
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            _, header, _, _ = build_report.brand_blocks({"branding": {"name": "Demo", "logo": payload}})
-        self.assertNotIn("<script>", header)
-        self.assertNotIn("alert(1)", header)
-        self.assertNotIn("<img", header)
-        self.assertIn("branding.logo", stderr.getvalue())
+    def _pages(self, logo):
+        """The same branding on the report, the dashboard and a ledger document: {page: (html, warnings)}."""
+        brand = {"name": "Demo", "logo": logo}
+        pages = {}
+        for name, build in (
+            ("report", lambda: "".join(build_report.brand_blocks({"branding": brand}))),
+            ("document", lambda: render_ledger_doc.build_html("# Title\n", brand, "Title", "memo")),
+        ):
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                pages[name] = (build(), stderr.getvalue())
+        # build_dashboard.py is a script without functions to call, so run it
+        lists = ("by_tool", "by_tool_host", "by_model", "by_month_tool", "by_day_tool", "by_kind", "by_entrypoint", "by_project", "top_sessions", "inventory")
+        summary = dict({key: [] for key in lists}, generated="2026-01-01", events=0, sessions=0, prompts=0, total={})
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out, config = (os.path.join(tmp, name) for name in ("summary.json", "dashboard.html", "config.json"))
+            Path(source).write_text(json.dumps(summary), encoding="utf-8")
+            Path(config).write_text(json.dumps({"branding": brand}), encoding="utf-8")
+            os.chmod(config, 0o600)
+            run = subprocess.run([sys.executable, str(SCRIPTS / "build_dashboard.py"), source, out, config], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            pages["dashboard"] = (Path(out).read_text(encoding="utf-8"), run.stderr)
+        return pages
+
+    def test_no_page_shows_a_logo_that_breaks_out_of_its_tag(self):
+        for payload in ('data:image/png"><script>alert(1)</script><img src="', 'data:image/png;base64,AAAA" onerror="alert(1)'):
+            for name, (page, warnings) in self._pages(payload).items():
+                with self.subTest(page=name, payload=payload):
+                    self.assertIn("Demo", page)
+                    self.assertNotIn("alert(1)", page)
+                    self.assertNotIn("<img", page)
+                    self.assertIn("branding.logo", warnings)
+
+    def test_every_page_shows_a_base64_logo(self):
+        for name, (page, warnings) in self._pages("data:image/png;base64,iVBORw0K\nGgo=\n").items():
+            with self.subTest(page=name):
+                self.assertIn('<img src="data:image/png;base64,iVBORw0KGgo="', page)
+                self.assertNotIn("branding.logo", warnings)
 
     def test_rejects_non_image_local_file_returned_by_logo_loader(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,6 +106,7 @@ class SanitizeBrandingLogoTests(unittest.TestCase):
             "data:image/webp;base64,UklGRh4AAABXRUJQ",
             "data:image/avif;base64,AAAA",
             "data:image/svg+xml;base64,PHN2Zy8+",
+            "data:image/x-icon;base64,AAAA",
         ]
         for uri in valid_uris:
             with self.subTest(uri=uri):
@@ -89,6 +121,10 @@ class SanitizeBrandingLogoTests(unittest.TestCase):
         )
         self.assertTrue(out.get("logo", "").startswith("data:image/png;base64,"))
         self.assertEqual(out["_warnings"], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "logo.bmp").write_bytes(b"BM")
+            out, _ = self._sanitize({"logo": "logo.bmp"}, base_dir=tmp, logo_to_data_uri=build_report._logo_data_uri)
+            self.assertRegex(out.get("logo", ""), r"^data:image/[a-z-]*bmp;base64,Qk0=$")
 
 
 class ContainedPathTests(unittest.TestCase):

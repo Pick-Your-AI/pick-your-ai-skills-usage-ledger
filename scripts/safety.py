@@ -42,10 +42,7 @@ COLOR_RE = re.compile(r"^(?:#[0-9A-Fa-f]{3,8}|[A-Za-z]{3,30}|(?:rgb|rgba|hsl|hsl
 CSS_TOKEN_NAME_RE = re.compile(r"^[a-z0-9-]{1,40}\Z")
 CSS_TOKEN_VALUE_RE = re.compile(r"^[A-Za-z0-9#%.,() '\"-]{1,120}\Z")
 FONT_RE = re.compile(r"^[A-Za-z0-9 ,'\"-]{1,120}\Z")
-DATA_IMAGE_URI_RE = re.compile(
-    r"^data:image/(?:png|jpeg|jpg|gif|webp|avif|svg\+xml);base64,[A-Za-z0-9+/=]+\Z",
-    re.IGNORECASE,
-)
+DATA_IMAGE_URI_RE = re.compile(r"^data:image/[a-z0-9.+-]+;base64,[a-z0-9+/=]+\Z", re.IGNORECASE | re.ASCII)
 _CSS_FORBIDDEN = re.compile(r"</|@import|url\s*\(|expression\s*\(|javascript:|behavior\s*:|-moz-binding", re.IGNORECASE)
 
 # inline styles and scripts are what the self-contained pages are made of; nothing may be fetched from anywhere
@@ -249,6 +246,12 @@ def _text(v):
     return html.escape(str(v), quote=True) if v is not None else ""
 
 
+def image_data_uri(value):
+    """The value as a base64 image that is safe inside src="...", or None. Line breaks in the base64 text are removed."""
+    uri = "".join(str(value or "").split())
+    return uri if DATA_IMAGE_URI_RE.match(uri) else None
+
+
 def sanitize_branding(b, base_dir=None, logo_to_data_uri=None):
     """Return a branding dict safe to interpolate into HTML/CSS. Invalid values are dropped with a warning, never passed through."""
     b = dict(b or {})
@@ -282,8 +285,9 @@ def sanitize_branding(b, base_dir=None, logo_to_data_uri=None):
     if logo:
         s = str(logo)
         if s.lower().startswith("data:"):
-            if DATA_IMAGE_URI_RE.match(s):
-                out["logo"] = s
+            uri = image_data_uri(s)
+            if uri:
+                out["logo"] = uri
             else:
                 warnings.append("branding.logo data URI is not a valid base64 image and was ignored")
         elif s.lower().startswith(("http://", "https://")):
@@ -292,11 +296,11 @@ def sanitize_branding(b, base_dir=None, logo_to_data_uri=None):
             else:
                 warnings.append("branding.logo is a remote URL; set allow_external_resources: true to load it, or point it at a local file")
         else:
-            uri = logo_to_data_uri(s, base_dir) if logo_to_data_uri else None
-            if uri and DATA_IMAGE_URI_RE.match(str(uri)):
-                out["logo"] = str(uri)
+            uri = image_data_uri(logo_to_data_uri(s, base_dir)) if logo_to_data_uri else None
+            if uri:
+                out["logo"] = uri
             else:
-                warnings.append("branding.logo file not found and was ignored: %r" % s[:80])
+                warnings.append("branding.logo is not an image file that exists and was ignored: %r" % s[:80])
     if b.get("google_fonts_url"):
         u = str(b["google_fonts_url"])
         if allow_external and u.startswith("https://fonts.googleapis.com/") and not _CONTROL.search(u):
